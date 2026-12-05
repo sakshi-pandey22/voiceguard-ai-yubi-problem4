@@ -1,0 +1,10 @@
+.venv
+.git
+**/__pycache__
+.pytest_cache
+.hypothesis
+results/run
+results/api
+results/adhoc
+results/*.db
+*.zip

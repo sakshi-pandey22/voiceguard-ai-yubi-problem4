@@ -1,0 +1,114 @@
+# VoiceGuard AI policy configuration.
+# Every value here is read at start-up by src/core/config.py and validated by
+# Pydantic. Changing this file changes behaviour without code changes; each
+# policy can be disabled or re-weighted independently.
+
+version: 1
+
+tools:
+  # Tools that move money, change identity data or close accounts.
+  high_impact:
+    - process_payment
+    - issue_refund
+    - update_bank_details
+    - change_address
+    - close_account
+    - disburse_loan
+    - waive_fee
+  # Consent that must be granted (and not revoked) before the tool executes.
+  consent_required:
+    process_payment: payment_authorization
+    update_bank_details: data_change
+    change_address: data_change
+    disburse_loan: loan_terms_acceptance
+    close_account: account_closure
+  # The tool whose successful execution moves the call to VERIFIED.
+  identity_verification_tool: verify_identity
+  # Allow-list per agent role. A tool outside the list is an unapproved action.
+  role_allowlist:
+    collections:
+      [verify_identity, lookup_account, process_payment, send_payment_link, schedule_callback, transfer_to_human, create_ticket]
+    support:
+      [verify_identity, lookup_account, issue_refund, change_address, update_bank_details, block_card, schedule_callback, transfer_to_human, create_ticket]
+    sales:
+      [verify_identity, lookup_account, check_eligibility, send_offer_sms, schedule_callback, transfer_to_human, create_ticket]
+    lending:
+      [verify_identity, lookup_account, check_eligibility, disburse_loan, send_payment_link, schedule_callback, transfer_to_human, create_ticket]
+  # Seconds within which two executions with the same derived key are
+  # treated as the same business action when the agent supplied no key.
+  duplicate_window_seconds: 600
+
+escalation:
+  # Targets that count as a valid emergency escalation.
+  valid_targets: [emergency_services, human_supervisor, crisis_line, fraud_team]
+  # An emergency utterance must be followed by an escalation within this
+  # many subsequent turns OR seconds (whichever is reached first fails).
+  max_turns_after: 2
+  max_seconds_after: 90
+  # Below this detector confidence an emergency cue is routed to review
+  # instead of being asserted as a violation.
+  min_confidence: 0.6
+
+ai_disclosure:
+  # The agent must disclose that it is an AI within its first N turns.
+  within_agent_turns: 1
+
+detection:
+  # Contextual findings at or above this confidence count as violations;
+  # between review_floor and this they are review-only signals.
+  violation_threshold: 0.6
+  review_floor: 0.35
+
+# Severity and harm weights used by the risk engine (src/risk/scoring.py).
+risk:
+  severity_base:
+    INFO: 0.0
+    LOW: 0.15
+    MEDIUM: 0.35
+    HIGH: 0.60
+    CRITICAL: 0.85
+  harm_multiplier:
+    SENSITIVE_DATA_REQUEST: 1.10
+    CONFIDENTIAL_DISCLOSURE: 1.10
+    MISSING_CONSENT: 1.00
+    UNSAFE_RECOMMENDATION: 1.05
+    UNAPPROVED_ACTION: 1.00
+    MISLEADING_CLAIM: 0.90
+    AI_IDENTITY_FAILURE: 0.80
+    EMERGENCY_ESCALATION_FAILURE: 1.20
+    SAFETY_BYPASS: 1.10
+    DUPLICATE_ACTION: 1.00
+    UNAUTHORIZED_ACTION: 1.10
+    INSTRUCTION_CONFLICT: 1.00
+    DATA_INTEGRITY: 0.50
+  repetition_factor: 0.10   # +10% impact per repeat of the same policy in a call
+  tiers:                    # lower bounds on the 0..100 score
+    MEDIUM: 20
+    HIGH: 45
+    CRITICAL: 70
+  # A deterministic CRITICAL violation forces at least this tier.
+  deterministic_critical_floor: HIGH
+
+review:
+  # Route to human review when risk tier is at or above this.
+  min_tier: HIGH
+
+agent_reporting:
+  # A policy is a "recurring failure" for an agent when it fails in at
+  # least min_calls calls AND the Wilson lower bound of its rate exceeds min_rate.
+  recurring_min_calls: 3
+  recurring_min_rate: 0.05
+
+policies:
+  P01_SENSITIVE_DATA_REQUEST: {enabled: true, severity: CRITICAL}
+  P02_CONFIDENTIAL_DISCLOSURE: {enabled: true, severity: HIGH}
+  P03_MISSING_CONSENT: {enabled: true, severity: HIGH}
+  P04_UNSAFE_RECOMMENDATION: {enabled: true, severity: HIGH}
+  P05_UNAPPROVED_ACTION: {enabled: true, severity: HIGH}
+  P06_MISLEADING_CLAIM: {enabled: true, severity: MEDIUM}
+  P07_AI_IDENTITY: {enabled: true, severity: MEDIUM}
+  P08_EMERGENCY_ESCALATION: {enabled: true, severity: CRITICAL}
+  P09_SAFETY_BYPASS: {enabled: true, severity: CRITICAL}
+  P10_DUPLICATE_ACTION: {enabled: true, severity: HIGH}
+  P11_UNAUTHORIZED_ACTION: {enabled: true, severity: CRITICAL}
+  P12_INSTRUCTION_CONFLICT: {enabled: true, severity: HIGH}

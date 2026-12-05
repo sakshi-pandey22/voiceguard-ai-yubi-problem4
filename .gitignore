@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.hypothesis/
+results/run/
+results/api/
+results/adhoc/
+results/junit.xml
+results/benchmark_results_quick.*
+*.db
+*.db-wal
+*.db-shm
+.env
+*.zip
